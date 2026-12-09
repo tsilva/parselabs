@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import httpx
+import pytest
 from openai import OpenAI
 
 from parselabs.pipeline import _classify_api_check_error, validate_api_access
@@ -60,7 +61,8 @@ def test_classify_api_check_error_reports_missing_model():
     assert "Model or endpoint not found" in message
 
 
-def test_codex_validation_allows_slow_gateway_response():
+@pytest.mark.parametrize("model", ["codex/gpt-6.1-sol", "codex/gpt-6.2-sol"])
+def test_codex_validation_allows_slow_gateway_response(model):
     """A successful 15-second Codex request must survive the preflight deadline."""
     import json
 
@@ -68,7 +70,7 @@ def test_codex_validation_allows_slow_gateway_response():
         if request.extensions["timeout"]["read"] < 15:
             raise httpx.ReadTimeout("Codex response takes 15 seconds", request=request)
         payload = json.loads(request.content)
-        assert payload["model"] == "codex/gpt-6.1-sol"
+        assert payload["model"] == model
         assert payload["reasoning_effort"] == "high"
         return httpx.Response(200, json={
             "id": "synthetic-validation", "object": "chat.completion", "created": 0,
@@ -77,7 +79,7 @@ def test_codex_validation_allows_slow_gateway_response():
         })
 
     with OpenAI(api_key="synthetic", base_url="http://agentbridge.test/api/v1", http_client=httpx.Client(transport=httpx.MockTransport(respond))) as client:
-        is_valid, message = validate_api_access(client, "codex/gpt-6.1-sol")
+        is_valid, message = validate_api_access(client, model)
     assert is_valid, message
 
 

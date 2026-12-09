@@ -11,6 +11,7 @@ from typing import Annotated
 from openai import APIError, OpenAI
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
+from parselabs.agentbridge import HIGH_REASONING_MODELS
 from parselabs.agentbridge import model_id as gateway_model
 from parselabs.exceptions import ExtractionAPIError
 from parselabs.prompt_templates import load_prompt_template
@@ -457,7 +458,7 @@ def _execute_single_extraction(
     """
 
     resolved_model = gateway_model(model_id)
-    request_options = {"reasoning_effort": "high"} if resolved_model == "codex/gpt-6.1-sol" else {}
+    request_options = {"reasoning_effort": "high"} if resolved_model in HIGH_REASONING_MODELS else {}
     # Call the vision model API
     try:
         completion = client.chat.completions.create(

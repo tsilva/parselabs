@@ -18,7 +18,6 @@ from parselabs.paths import (
     get_bundled_cache_dir,
     get_bundled_resources_dir,
     get_cache_dir,
-    get_env_file,
     get_lab_specs_path,
     get_profiles_dir,
     get_project_root,
@@ -84,6 +83,7 @@ class RuntimeContext:
         setup_logs: bool = False,
         clear_logs: bool = False,
         console_mode: ConsoleLogMode = "normal",
+        initialize_client: bool = True,
     ) -> "RuntimeContext":
         """Load and validate profile-backed runtime state."""
 
@@ -105,10 +105,6 @@ class RuntimeContext:
         # Guard: Review, export, and extraction flows require an output path.
         if need_output and not output_path:
             raise ConfigurationError(f"Profile '{profile_name}' has no output_path defined.")
-
-        # Guard: API-backed flows require both the key and extraction model.
-        if need_api and not profile.extract_model_id and not overrides.get("model"):
-            raise ConfigurationError(f"Profile '{profile_name}' has no extract_model_id defined. Set EXTRACT_MODEL_ID in {get_env_file()}, in the shell environment, or pass --model.")
 
         # Guard: Input paths must exist before processing starts.
         if need_input and input_path and not input_path.exists():
@@ -151,7 +147,7 @@ class RuntimeContext:
         openai_client = None
 
         # Initialize the API client only for flows that use the LLM.
-        if need_api and extraction_config is not None:
+        if need_api and initialize_client and extraction_config is not None:
             openai_client = get_openai_client(extraction_config)
 
         return cls(

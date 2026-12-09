@@ -71,7 +71,7 @@ def test_profile_config_ignores_profile_runtime_keys_without_env_sources(tmp_pat
 
     assert profile.openrouter_api_key == "not-needed"
     assert profile.openrouter_base_url is None
-    assert profile.extract_model_id is None
+    assert profile.extract_model_id == "codex/gpt-6.2-sol"
     assert profile.workers == 8
     assert profile.input_path == Path("/tmp/input")
     assert profile.output_path == Path("/tmp/output")

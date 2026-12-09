@@ -20,6 +20,7 @@ from openai import OpenAI  # noqa: E402
 from PIL import Image
 from tqdm import tqdm  # noqa: E402
 
+from parselabs.agentbridge import HIGH_REASONING_MODELS
 from parselabs.agentbridge import model_id as gateway_model
 
 # Local imports
@@ -33,7 +34,8 @@ from parselabs.export_schema import COLUMN_SCHEMA, get_column_lists  # noqa: E40
 from parselabs.extraction import (  # noqa: E402
     extract_labs_from_page_image,
 )
-from parselabs.paths import get_env_file  # noqa: E402
+from parselabs.incremental import RunCache, artifact_stamp, capture_inputs, input_digest, known_file_digest
+from parselabs.paths import get_env_file, get_lab_specs_path, get_prompts_dir  # noqa: E402
 from parselabs.rows import (  # noqa: E402
     DOCUMENT_REVIEW_COLUMNS,
     _rebuild_document_csv_with_review_dataframe,
@@ -48,6 +50,7 @@ from parselabs.runtime import (  # noqa: E402
     add_profile_arguments,
     get_openai_client,
 )
+from parselabs.standardization import CACHE_DIR, DEFAULT_CACHE_DIR
 from parselabs.standardization_refresh import (  # noqa: E402
     StandardizationRefreshResult,
     refresh_standardization_caches_from_dataframe,
@@ -686,7 +689,9 @@ def _classify_preflight_documents(documents: list[DocumentRef]) -> tuple[list[Do
     return documents_to_process, cached_csv_paths
 
 
-def _prepare_pdf_run(pdf_files: list[Path], output_path: Path, *, show_progress: bool = False) -> PdfPreflightResult:
+def _prepare_pdf_run(
+    pdf_files: list[Path], output_path: Path, *, show_progress: bool = False, inputs: dict | None = None
+) -> PdfPreflightResult:
     """Hash, dedupe, and scan existing artifacts before starting extraction work."""
 
     pdf_iterator = pdf_files
@@ -700,7 +705,8 @@ def _prepare_pdf_run(pdf_files: list[Path], output_path: Path, *, show_progress:
         pdf_iterator = tqdm(pdf_files, desc="Scanning PDFs", unit="pdf")
 
     for pdf_path in pdf_iterator:
-        file_hash = compute_file_hash(pdf_path)
+        digest = known_file_digest(inputs, pdf_path)
+        file_hash = digest[:8] if digest else compute_file_hash(pdf_path)
 
         if file_hash in seen_by_hash:
             duplicates.append((pdf_path, seen_by_hash[file_hash]))
@@ -1067,7 +1073,7 @@ def validate_api_access(client: OpenAI, model_id: str, timeout: int = 120) -> tu
         Tuple of (is_available, message)
     """
     resolved_model = gateway_model(model_id)
-    request_options = {"reasoning_effort": "high"} if resolved_model == "codex/gpt-6.1-sol" else {}
+    request_options = {"reasoning_effort": "high"} if resolved_model in HIGH_REASONING_MODELS else {}
     try:
         # Retry timeouts enqueue duplicate Codex work while the original still runs.
         completion = client.with_options(max_retries=0).chat.completions.create(
@@ -1161,8 +1167,8 @@ def _setup_profile_environment(args, profile_name: str) -> tuple[ExtractionConfi
         },
         create_output_dir=True,
         setup_logs=True,
-        clear_logs=True,
         console_mode=_get_console_mode(args),
+        initialize_client=False,
     )
 
     # Guard: Extraction flows always require a validated extraction config.
@@ -1175,10 +1181,6 @@ def _setup_profile_environment(args, profile_name: str) -> tuple[ExtractionConfi
     log_user_info(logger, "Input: %s", context.extraction_config.input_path)
     log_user_info(logger, "Output: %s", context.extraction_config.output_path)
     log_user_info(logger, "Model: %s", context.extraction_config.extract_model_id)
-
-    copied_path = context.copy_lab_specs_to_output()
-    if copied_path is not None:
-        logger.info("Copied lab specs to output: %s", copied_path)
 
     return context.extraction_config, context.lab_specs
 
@@ -1318,7 +1320,7 @@ def _maybe_auto_standardize_outputs(
     auto_standardize: bool,
     profile_name: str,
     allow_pending: bool,
-) -> list[Path]:
+) -> tuple[list[Path], bool]:
     """Refresh standardization caches after export and rebuild outputs when needed."""
 
     merged_review_df = _load_merged_review_dataframe(output_path)
@@ -1334,7 +1336,7 @@ def _maybe_auto_standardize_outputs(
             dry_run=True,
         )
         _log_standardization_refresh_summary(result, auto_standardize=False, profile_name=profile_name)
-        return _list_processed_document_csv_paths(output_path)
+        return _list_processed_document_csv_paths(output_path), True
 
     result = refresh_standardization_caches_from_dataframe(
         merged_review_df,
@@ -1345,6 +1347,9 @@ def _maybe_auto_standardize_outputs(
     )
 
     updated_csv_paths = _list_processed_document_csv_paths(output_path)
+    complete = not (
+        result.name_error or result.unit_error or result.unresolved_names or result.unresolved_unit_pairs
+    )
 
     # Apply successful cache updates to all persisted outputs without re-extracting PDFs.
     if result.rebuild_required:
@@ -1358,6 +1363,7 @@ def _maybe_auto_standardize_outputs(
             )
         except PipelineError as exc:
             log_user_warning(logger, "[standardization] Output rebuild after auto-refresh failed: %s", exc)
+            complete = False
         else:
             rebuilt_publish_df = reviewed_corpus.merged_review_df if allow_pending else reviewed_corpus.final_df
             _export_final_results(
@@ -1369,7 +1375,7 @@ def _maybe_auto_standardize_outputs(
             updated_csv_paths = reviewed_corpus.csv_paths
 
     _log_standardization_refresh_summary(result, auto_standardize=True, profile_name=profile_name)
-    return updated_csv_paths
+    return updated_csv_paths, complete
 
 
 def _collect_reviewed_corpus_from_document_dirs(
@@ -1465,6 +1471,8 @@ def run_pipeline_for_pdf_files(
     pdf_files: list[Path],
     config: ExtractionConfig,
     lab_specs: LabSpecsConfig,
+    *,
+    inputs: dict | None = None,
 ) -> PipelineRunResult:
     """Process explicit PDF files and return the final export DataFrame plus metadata."""
 
@@ -1479,6 +1487,7 @@ def run_pipeline_for_pdf_files(
         pdf_files,
         config.output_path,
         show_progress=console_mode != "quiet",
+        inputs=inputs,
     )
     reusable_pdf_count = len(preflight.cached_csv_paths)
     process_pdf_count = len(preflight.pdfs_to_process)
@@ -1554,6 +1563,13 @@ def _run_reviewed_json_rebuild(args, profile_name: str, allow_pending: bool) -> 
     """Rebuild per-document CSVs and merged outputs from reviewed page JSON files."""
 
     profile, lab_specs = _setup_rebuild_environment(profile_name, _get_console_mode(args))
+    cache = RunCache(profile.output_path, ())
+    with cache.locked():
+        cache.invalidate()
+        _rebuild_profile_exports(args, profile_name, allow_pending, profile, lab_specs)
+
+
+def _rebuild_profile_exports(args, profile_name, allow_pending, profile, lab_specs) -> None:
     _, hidden_cols, widths, _ = get_column_lists(COLUMN_SCHEMA)
     log_user_info(logger, "Rebuilding document CSVs and merged outputs from reviewed page JSON files...")
     reviewed_corpus = _rebuild_review_outputs_from_processed_documents(
@@ -1569,7 +1585,7 @@ def _run_reviewed_json_rebuild(args, profile_name: str, allow_pending: bool) -> 
         widths,
         profile.output_path,
     )
-    final_csv_paths = _maybe_auto_standardize_outputs(
+    final_csv_paths, _ = _maybe_auto_standardize_outputs(
         output_path=profile.output_path,
         lab_specs=lab_specs,
         hidden_cols=hidden_cols,
@@ -1596,29 +1612,74 @@ def run_for_profile(args, profile_name: str) -> None:
     Raises PipelineError for runtime pipeline failures.
     """
 
-    # Setup environment: config, logging, lab specs (raises ConfigurationError on failure)
     config, lab_specs = _setup_profile_environment(args, profile_name)
+    cache = RunCache(config.output_path, (
+        config.input_file_regex,
+        config.expected_patient_name,
+        config.extract_model_id,
+        config.openrouter_base_url,
+        bool(getattr(args, "auto_standardize", True)),
+    ))
 
+    with cache.locked() as previous:
+        pdf_files = _profile_pdfs(config)
+        stable_inputs = [get_lab_specs_path(), *get_prompts_dir().glob("*.md"), *Path(__file__).parent.glob("*.py")]
+        inputs = capture_inputs([*pdf_files, *stable_inputs], previous.get("inputs"))
+        if previous and cache.matches(previous, inputs, _validated_lab_artifacts(config.output_path)):
+            if inputs != previous.get("inputs"):
+                cache.save(inputs, previous["artifacts"])
+            log_user_info(logger, "Up to date: lab inputs and exports match the last successful run.")
+            return
+
+        cache.invalidate()
+        if _extract_profile_pdfs(args, profile_name, config, lab_specs, pdf_files, inputs):
+            latest = capture_inputs([*_profile_pdfs(config), *stable_inputs], inputs)
+            if inputs is not None and input_digest(inputs) != input_digest(latest):
+                raise PipelineError("Lab inputs changed during processing. Rerun this profile.")
+            if inputs is not None:
+                cache.save(latest, _validated_lab_artifacts(config.output_path))
+
+
+def _profile_pdfs(config: ExtractionConfig) -> list[Path]:
+    try:
+        paths = discover_pdf_files(config.input_path, config.input_file_regex)
+    except OSError as exc:
+        raise PipelineError(str(exc)) from exc
+    if not paths:
+        raise PipelineError(f"No PDF files found matching '{config.input_file_regex}' in {config.input_path}")
+    return paths
+
+
+def _validated_lab_artifacts(output_path: Path) -> str | None:
+    """Check exports and the editable review inputs used to rebuild them."""
+    paths = [output_path / name for name in ("all.csv", "all.xlsx", "lab_specs.json")]
+    try:
+        for name in ("name_standardization.json", "unit_standardization.json"):
+            override = CACHE_DIR / name
+            cache_path = override if override.is_file() else DEFAULT_CACHE_DIR / name
+            if cache_path.is_file():
+                paths.append(cache_path)
+        for document in iter_processed_documents(output_path):
+            paths.extend((document.source_pdf, get_document_csv_path(document.doc_dir)))
+            paths.extend(document.doc_dir.glob(f"{document.stem}.*.json"))
+    except OSError:
+        return None
+    return artifact_stamp(paths)
+
+
+def _extract_profile_pdfs(args, profile_name, config, lab_specs, pdf_files, inputs) -> bool:
     log_user_info(logger, "Validating API access with a simple prompt...")
     is_available, message = validate_api_access(get_openai_client(config), config.extract_model_id)
     if not is_available:
         raise ConfigurationError(f"Cannot start extraction for profile '{profile_name}' - {message}")
     log_user_info(logger, "API validation passed: %s", message)
 
-    # Get column configuration for export formatting
+    if lab_specs.exists:
+        shutil.copyfile(lab_specs.config_path, config.output_path / "lab_specs.json")
     _, hidden_cols, widths, _ = get_column_lists(COLUMN_SCHEMA)
-
-    # Discover PDF files matching the input pattern
-    try:
-        pdf_files = discover_pdf_files(config.input_path, config.input_file_regex)
-    except (FileNotFoundError, PermissionError, OSError) as exc:
-        raise PipelineError(str(exc)) from exc
     log_user_info(logger, "Found %s PDF(s) matching '%s'", len(pdf_files), config.input_file_regex)
 
-    if not pdf_files:
-        raise PipelineError(f"No PDF files found matching '{config.input_file_regex}' in {config.input_path}")
-
-    pipeline_result = run_pipeline_for_pdf_files(pdf_files, config, lab_specs)
+    pipeline_result = run_pipeline_for_pdf_files(pdf_files, config, lab_specs, inputs=inputs)
 
     # Rebuild from every processed document so disappeared input PDFs do not prune historical output rows.
     reviewed_corpus = _rebuild_review_outputs_from_processed_documents(
@@ -1634,7 +1695,7 @@ def run_for_profile(args, profile_name: str) -> None:
         widths,
         config.output_path,
     )
-    final_csv_paths = _maybe_auto_standardize_outputs(
+    final_csv_paths, standardized = _maybe_auto_standardize_outputs(
         output_path=config.output_path,
         lab_specs=lab_specs,
         hidden_cols=hidden_cols,
@@ -1657,6 +1718,7 @@ def run_for_profile(args, profile_name: str) -> None:
 
     if pdfs_failed or failed_pages:
         raise PipelineError(f"Extraction was incomplete: {pdfs_failed} PDF(s) failed completely and {len(failed_pages)} failure record(s) were reported.")
+    return standardized
 
 
 def _report_extraction_failures(

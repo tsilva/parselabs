@@ -3,6 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
 from PIL import Image
 from pydantic.warnings import PydanticDeprecatedSince211
 
@@ -18,17 +19,18 @@ from parselabs.extraction import (
 from parselabs.utils import create_page_image_variants
 
 
-def test_sol_vision_extraction_requests_high_reasoning():
+@pytest.mark.parametrize("model", ["codex/gpt-6.1-sol", "codex/gpt-6.2-sol"])
+def test_sol_vision_extraction_requests_high_reasoning(model):
     client = Mock()
     client.chat.completions.create.return_value = SimpleNamespace(choices=[SimpleNamespace(
         message=SimpleNamespace(tool_calls=[SimpleNamespace(function=SimpleNamespace(arguments='{"lab_results": []}'))])
     )])
     result = _execute_single_extraction(
-        image_path=Path("synthetic.jpg"), img_data="synthetic-image", model_id="codex/gpt-6.1-sol",
+        image_path=Path("synthetic.jpg"), img_data="synthetic-image", model_id=model,
         client=client, effective_system_prompt="Extract synthetic lab results.", current_temp=0,
     )
     assert result == {"lab_results": []}
-    assert client.chat.completions.create.call_args.kwargs["model"] == "codex/gpt-6.1-sol"
+    assert client.chat.completions.create.call_args.kwargs["model"] == model
     assert client.chat.completions.create.call_args.kwargs["reasoning_effort"] == "high"
 
 

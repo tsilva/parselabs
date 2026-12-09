@@ -13,6 +13,7 @@ import pandas as pd
 from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError, OpenAI
 
 from parselabs.agentbridge import base_url as gateway_base_url
+from parselabs.agentbridge import HIGH_REASONING_MODELS
 from parselabs.agentbridge import model_id as gateway_model
 from parselabs.config import UNKNOWN_VALUE, LabSpecsConfig
 from parselabs.prompt_templates import load_prompt_template
@@ -198,7 +199,7 @@ Return a JSON array of objects with raw_lab_name, raw_section_name, and standard
         "max_tokens": 4000,
     }
     if model_id.lower().startswith("codex/"):
-        request_options["reasoning_effort"] = "high" if model_id == "codex/gpt-6.1-sol" else "medium"
+        request_options["reasoning_effort"] = "high" if model_id in HIGH_REASONING_MODELS else "medium"
 
     completion = client.chat.completions.create(
         **request_options,
@@ -316,7 +317,7 @@ Return a JSON array with the standardized values."""
         "max_tokens": 4000,
     }
     if model_id.lower().startswith("codex/"):
-        request_options["reasoning_effort"] = "high" if model_id == "codex/gpt-6.1-sol" else "medium"
+        request_options["reasoning_effort"] = "high" if model_id in HIGH_REASONING_MODELS else "medium"
 
     completion = client.chat.completions.create(
         **request_options,

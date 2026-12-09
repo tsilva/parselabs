@@ -6,6 +6,8 @@ import os
 from urllib.parse import urlparse
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8082/api/v1"
+DEFAULT_MODEL_ID = "codex/gpt-6.2-sol"
+HIGH_REASONING_MODELS = {DEFAULT_MODEL_ID, "codex/gpt-6.1-sol"}
 
 
 def base_url(value: str | None = None) -> str:

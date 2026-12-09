@@ -1,5 +1,20 @@
 # Current Pipeline
 
+## Unchanged profile runs
+
+The extraction command checks a receipt in the profile output directory
+before validating API access. It reuses a PDF's content hash while the file's
+identity and metadata match, and hashes a new or changed PDF once for both
+the receipt and extraction preflight. The check also covers processing
+settings, prompts, lab specs, standardization caches and the editable review
+JSON used to build the exports. Missing or changed checked artifacts fall
+back to the normal validation and rebuild path.
+
+The first successful run establishes `.parser-inputs.json`. Incomplete
+extraction or an incomplete automatic standardization refresh leaves the
+next run eligible to retry. An explicit `--rebuild-from-json` invalidates the
+receipt and rebuilds through the existing reviewed-data path.
+
 This document describes the current extraction, review, and export pipeline.
 
 ## Subsystem Layout
@@ -309,6 +324,10 @@ parselabs --profile NAME --rebuild-from-json --allow-pending --no-auto-standardi
 This rebuild preserves every pending review row and persisted JSON decision while regenerating per-document CSVs, merged CSV/XLSX exports and the output's lab-spec snapshot. Omit `--no-auto-standardize` only when an API-backed cache refresh is also wanted.
 
 ## Profile configuration and routing
+
+The default extraction model is `codex/gpt-6.2-sol` through AgentBridge.
+Startup validation, extraction, and lab name and unit standardization request
+high reasoning for that model.
 
 Use the tracked [profile template](../profiles/template.yaml.example) for new
 private runtime profiles. See [shared-folder routing](parselabs-guide.md#optional-shared-folder-routing)

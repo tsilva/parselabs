@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+from parselabs.agentbridge import DEFAULT_MODEL_ID
 from parselabs.paths import get_env_file, get_lab_specs_path, get_profiles_dir
 
 logger = logging.getLogger(__name__)
@@ -168,6 +169,7 @@ class ProfileConfig:
         extract_model_id = cls._first_value(
             os.getenv("EXTRACT_MODEL_ID"),
             config_env.get("EXTRACT_MODEL_ID"),
+            DEFAULT_MODEL_ID,
         )
 
         # Extract optional overrides

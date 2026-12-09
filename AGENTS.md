@@ -166,7 +166,7 @@ For agent-operated extraction, use the command and profile declared in the root
 **Optional standalone settings** (`~/.config/parselabs/.env`):
 ```bash
 # AGENTBRIDGE_BASE_URL=http://127.0.0.1:8082/api/v1
-EXTRACT_MODEL_ID=google/gemini-2.5-pro
+EXTRACT_MODEL_ID=codex/gpt-6.2-sol
 ```
 
 **Lab Specs** (`config/lab_specs.json`):

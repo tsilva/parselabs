@@ -29,7 +29,7 @@ cat > ~/.config/parselabs/.env <<'EOF'
 AGENTBRIDGE_API_KEY=your_key_here
 # Optional:
 # AGENTBRIDGE_BASE_URL=http://127.0.0.1:8082/api/v1
-EXTRACT_MODEL_ID=google/gemini-2.5-pro
+EXTRACT_MODEL_ID=codex/gpt-6.2-sol
 EOF
 ```
 
@@ -129,6 +129,10 @@ unchanged.
 
 ## Commands
 
+An unchanged extraction profile reports **Up to date** before contacting
+AgentBridge. See the [pipeline guide](docs/pipeline.md) for cache and rebuild
+behavior.
+
 ```bash
 parselabs                                  # run extraction for all profiles
 parselabs --profile myname                 # run one profile
@@ -172,7 +176,7 @@ Extraction preserves inline units even when they conflict with a shared heading;
 
 - Profiles live in `~/.config/parselabs/profiles/` as YAML or JSON. Shared runtime settings live in `~/.config/parselabs/.env`; shell environment variables take precedence.
 - `EXTRACT_MODEL_ID` selects the extraction model; `AGENTBRIDGE_API_KEY` is optional gateway authentication. `AGENTBRIDGE_BASE_URL` defaults to `http://127.0.0.1:8082/api/v1`.
-- To use local AgentBridge, set `AGENTBRIDGE_BASE_URL=http://127.0.0.1:8082/api/v1` and `EXTRACT_MODEL_ID=codex/gpt-6.1-sol`. Validation, extraction, and name/unit standardization explicitly request high reasoning effort for Sol. The startup validation allows 120 seconds for model startup and queueing, with SDK retries disabled to avoid duplicate queued work.
+- The default model is `codex/gpt-6.2-sol` through AgentBridge. Validation, extraction, and name/unit standardization explicitly request high reasoning for that model. The startup validation allows 120 seconds for model startup and queueing, with SDK retries disabled to avoid duplicate queued work.
 - Each processed PDF gets a hashed output directory containing the copied source PDF, cached page JPGs, per-page JSON, and a per-document review CSV.
 - Page JSON is the durable source of truth. Per-document CSVs, `all.csv`, and `all.xlsx` are rebuilt from JSON and review state.
 - Exports keep numeric measurements in `value` and reported qualitative/interval text in `value_text`. Text results can legitimately have an empty numeric `value`; no count or concentration is invented. Color and appearance use the `text` scale without numeric normality codes. Qualitative ANA/CRP/MPO/PR3/thyroid-antibody results have separate boolean assay names. Titers use the dilution denominator in `value` with unit `titer`, while `value_text` retains notation such as `<1/80`. Distinct text findings and explicitly numbered source specimens survive deduplication, including equal negative results from separate stool samples.

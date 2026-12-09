@@ -554,7 +554,11 @@ def test_unknown_response_is_complete_but_remains_uncached(tmp_path, monkeypatch
 
 @pytest.mark.parametrize(
     ("model_id", "effort"),
-    [("codex/gpt-6.1-sol", "high"), ("codex/standardizer", "medium")],
+    [
+        ("codex/gpt-6.1-sol", "high"),
+        ("codex/gpt-6.2-sol", "high"),
+        ("codex/standardizer", "medium"),
+    ],
 )
 def test_codex_standardization_requests_use_model_reasoning(tmp_path, monkeypatch, model_id, effort):
     lab_specs = _make_lab_specs(tmp_path)

@@ -68,7 +68,7 @@ def test_maybe_auto_standardize_outputs_rebuilds_when_refresh_changes(tmp_path, 
         lambda final_df, hidden_cols, widths, output_path: calls.append(final_df.copy()),
     )
 
-    csv_paths = main._maybe_auto_standardize_outputs(
+    csv_paths, _ = main._maybe_auto_standardize_outputs(
         output_path=output_path,
         lab_specs=SimpleNamespace(),
         hidden_cols=[],
@@ -120,7 +120,7 @@ def test_maybe_auto_standardize_outputs_exports_final_rows_only_in_strict_mode(t
         lambda final_df, hidden_cols, widths, output_path: exported_frames.append(final_df.copy()),
     )
 
-    csv_paths = main._maybe_auto_standardize_outputs(
+    csv_paths, _ = main._maybe_auto_standardize_outputs(
         output_path=output_path,
         lab_specs=SimpleNamespace(),
         hidden_cols=[],
@@ -158,7 +158,7 @@ def test_maybe_auto_standardize_outputs_skips_rebuild_when_disabled(tmp_path, mo
     )
     monkeypatch.setattr(main, "_rebuild_review_outputs_from_processed_documents", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("rebuild not expected")))
 
-    csv_paths = main._maybe_auto_standardize_outputs(
+    csv_paths, _ = main._maybe_auto_standardize_outputs(
         output_path=output_path,
         lab_specs=SimpleNamespace(),
         hidden_cols=[],
@@ -194,7 +194,7 @@ def test_maybe_auto_standardize_outputs_keeps_outputs_when_refresh_returns_struc
     )
     monkeypatch.setattr(main, "_rebuild_review_outputs_from_processed_documents", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("rebuild not expected")))
 
-    csv_paths = main._maybe_auto_standardize_outputs(
+    csv_paths, _ = main._maybe_auto_standardize_outputs(
         output_path=output_path,
         lab_specs=SimpleNamespace(),
         hidden_cols=[],
@@ -240,14 +240,14 @@ def test_run_for_profile_calls_auto_standardize_by_default(tmp_path, monkeypatch
     pdf_path.write_bytes(b"%PDF-1.4")
     auto_calls = []
 
-    monkeypatch.setattr(main, "_setup_profile_environment", lambda args, profile_name: (config, SimpleNamespace()))
+    monkeypatch.setattr(main, "_setup_profile_environment", lambda args, profile_name: (config, SimpleNamespace(exists=False)))
     monkeypatch.setattr(main, "get_openai_client", lambda config: object())
     monkeypatch.setattr(main, "validate_api_access", lambda client, model_id: (True, "ok"))
     monkeypatch.setattr(main, "discover_pdf_files", lambda input_path, pattern: [pdf_path])
     monkeypatch.setattr(
         main,
         "run_pipeline_for_pdf_files",
-        lambda pdf_files, config, lab_specs: SimpleNamespace(
+        lambda pdf_files, config, lab_specs, **kwargs: SimpleNamespace(
             merged_review_df=pd.DataFrame([{"raw_lab_name": "Glucose"}]),
             failed_pages=[],
             pdfs_failed=0,
@@ -268,7 +268,7 @@ def test_run_for_profile_calls_auto_standardize_by_default(tmp_path, monkeypatch
     monkeypatch.setattr(
         main,
         "_maybe_auto_standardize_outputs",
-        lambda **kwargs: auto_calls.append(kwargs["auto_standardize"]) or [],
+        lambda **kwargs: auto_calls.append(kwargs["auto_standardize"]) or ([], True),
     )
     monkeypatch.setattr(main, "_report_extraction_failures", lambda *args, **kwargs: None)
 
@@ -290,7 +290,7 @@ def test_run_for_profile_fails_after_publishing_partial_results_when_extraction_
     monkeypatch.setattr(
         main,
         "_setup_profile_environment",
-        lambda args, profile_name: (config, SimpleNamespace()),
+        lambda args, profile_name: (config, SimpleNamespace(exists=False)),
     )
     monkeypatch.setattr(main, "get_openai_client", lambda config: object())
     monkeypatch.setattr(
@@ -306,7 +306,7 @@ def test_run_for_profile_fails_after_publishing_partial_results_when_extraction_
     monkeypatch.setattr(
         main,
         "run_pipeline_for_pdf_files",
-        lambda pdf_files, config, lab_specs: SimpleNamespace(
+        lambda pdf_files, config, lab_specs, **kwargs: SimpleNamespace(
             failed_pages=[{"page": "doc", "reason": "model timeout"}],
             pdfs_failed=1,
         ),
@@ -322,7 +322,7 @@ def test_run_for_profile_fails_after_publishing_partial_results_when_extraction_
     )
     monkeypatch.setattr(main, "get_column_lists", lambda schema: ([], [], {}, {}))
     monkeypatch.setattr(main, "_export_final_results", lambda *args, **kwargs: None)
-    monkeypatch.setattr(main, "_maybe_auto_standardize_outputs", lambda **kwargs: [])
+    monkeypatch.setattr(main, "_maybe_auto_standardize_outputs", lambda **kwargs: ([], True))
     monkeypatch.setattr(
         main,
         "_report_extraction_failures",
@@ -343,14 +343,14 @@ def test_run_for_profile_exports_full_processed_corpus_after_subset_scan(tmp_pat
     pdf_path.write_bytes(b"%PDF-1.4")
     exported_frames = []
 
-    monkeypatch.setattr(main, "_setup_profile_environment", lambda args, profile_name: (config, SimpleNamespace()))
+    monkeypatch.setattr(main, "_setup_profile_environment", lambda args, profile_name: (config, SimpleNamespace(exists=False)))
     monkeypatch.setattr(main, "get_openai_client", lambda config: object())
     monkeypatch.setattr(main, "validate_api_access", lambda client, model_id: (True, "ok"))
     monkeypatch.setattr(main, "discover_pdf_files", lambda input_path, pattern: [pdf_path])
     monkeypatch.setattr(
         main,
         "run_pipeline_for_pdf_files",
-        lambda pdf_files, config, lab_specs: SimpleNamespace(
+        lambda pdf_files, config, lab_specs, **kwargs: SimpleNamespace(
             merged_review_df=pd.DataFrame([{"source_file": "current.csv"}]),
             failed_pages=[],
             pdfs_failed=0,
@@ -377,12 +377,36 @@ def test_run_for_profile_exports_full_processed_corpus_after_subset_scan(tmp_pat
         "_export_final_results",
         lambda final_df, hidden_cols, widths, output_path: exported_frames.append(final_df.copy()),
     )
-    monkeypatch.setattr(main, "_maybe_auto_standardize_outputs", lambda **kwargs: [])
+    monkeypatch.setattr(main, "_maybe_auto_standardize_outputs", lambda **kwargs: ([], True))
     monkeypatch.setattr(main, "_report_extraction_failures", lambda *args, **kwargs: None)
 
     main.run_for_profile(Namespace(auto_standardize=True), "tsilva")
 
     assert exported_frames[0]["source_file"].tolist() == ["historical.csv", "current.csv"]
+
+
+def test_profile_cache_skips_api_and_rebuilds_when_an_export_disappears(tmp_path, monkeypatch):
+    config = _build_config(tmp_path)
+    config.input_path.mkdir()
+    (config.input_path / "doc.pdf").write_bytes(b"synthetic")
+    monkeypatch.setattr(main, "_setup_profile_environment", lambda *_: (config, object()))
+    calls = []
+
+    def fake_extract(*_):
+        calls.append("extract")
+        for name in ("all.csv", "all.xlsx", "lab_specs.json"):
+            (config.output_path / name).write_text("synthetic")
+        return True
+
+    monkeypatch.setattr(main, "_extract_profile_pdfs", fake_extract)
+    args = Namespace(auto_standardize=True)
+    main.run_for_profile(args, "test")
+    main.run_for_profile(args, "test")
+    assert calls == ["extract"]
+
+    (config.output_path / "all.csv").unlink()
+    main.run_for_profile(args, "test")
+    assert calls == ["extract", "extract"]
 
 
 def test_run_reviewed_json_rebuild_uses_auto_standardize_setting(tmp_path, monkeypatch):
@@ -413,7 +437,7 @@ def test_run_reviewed_json_rebuild_uses_auto_standardize_setting(tmp_path, monke
     monkeypatch.setattr(
         main,
         "_maybe_auto_standardize_outputs",
-        lambda **kwargs: auto_calls.append(kwargs["auto_standardize"]) or [],
+        lambda **kwargs: auto_calls.append(kwargs["auto_standardize"]) or ([], True),
     )
     monkeypatch.setattr(main, "_report_extraction_failures", lambda *args, **kwargs: None)
 
@@ -448,7 +472,7 @@ def test_run_reviewed_json_rebuild_exports_final_rows_only_when_fixture_ready(tm
     monkeypatch.setattr(main, "get_column_lists", lambda schema: ([], [], {}, {}))
     monkeypatch.setattr(main, "_rebuild_review_outputs_from_processed_documents", lambda *args, **kwargs: reviewed_corpus)
     monkeypatch.setattr(main, "_export_final_results", lambda df, *args, **kwargs: exported_frames.append(df.copy()))
-    monkeypatch.setattr(main, "_maybe_auto_standardize_outputs", lambda **kwargs: [])
+    monkeypatch.setattr(main, "_maybe_auto_standardize_outputs", lambda **kwargs: ([], True))
     monkeypatch.setattr(main, "_report_extraction_failures", lambda *args, **kwargs: None)
 
     main._run_reviewed_json_rebuild(Namespace(auto_standardize=False, model=None), "tsilva", allow_pending=True)
