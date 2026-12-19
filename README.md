@@ -6,6 +6,12 @@
   <!-- repo-tagline:end -->
 </p>
 
+<p align="center">
+  <a href="https://pypi.org/project/parselabs/"><img src="https://img.shields.io/pypi/v/parselabs?label=PyPI" alt="Latest parselabs version on PyPI" /></a>
+  <a href="https://github.com/tsilva/parselabs/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/Python-%E2%89%A53.11-blue" alt="Python 3.11 or newer" /></a>
+  <a href="https://github.com/tsilva/parselabs/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT license" /></a>
+</p>
+
 parselabs extracts objective lab results from report PDFs and images into
 structured data for review. It preserves printed values, units, and comparison
 signs. Use the review workflow for corrections and interpretation.
