@@ -10,17 +10,10 @@ from collections.abc import Sequence
 def _handle_ui_import_error(exc: ImportError) -> None:
     """Raise a concise remediation message for broken UI dependencies."""
 
-    message = str(exc)
-
-    # Guard: macOS sometimes blocks a broken or quarantined orjson wheel used by Gradio.
-    if "orjson" in message:
-        raise SystemExit(
-            "UI dependencies failed to import because orjson is broken in the current venv.\n"
-            "Run: uv pip install --force-reinstall --no-cache-dir orjson"
-        ) from exc
-
-    # Fallback: Surface a generic remediation path for any other UI import error.
-    raise SystemExit(f"UI dependencies failed to import: {message}") from exc
+    raise SystemExit(
+        f"UI dependencies failed to import: {exc}\n"
+        "Restore the reviewed environment with uv sync --frozen."
+    ) from exc
 
 
 def main(argv: Sequence[str] | None = None) -> None:

@@ -37,7 +37,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      publish: ${{ steps.check-version.outputs.version_exists == 'false' }}
+      publish: ${{ github.event_name == 'workflow_dispatch' && steps.check-version.outputs.version_exists == 'false' }}
       tag: ${{ steps.check-version.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

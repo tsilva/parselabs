@@ -27,8 +27,8 @@ dependencies = [
     "plotly",
     "pydantic",
     "tqdm",
-    "gradio==7.0.0.dev0",
-    "gradio-client==2.8.0.dev0",
+    "gradio==6.34.0",
+    "gradio-client==2.7.2",
     "fastapi==0.134.0",
     "uvicorn==0.41.0",
     "pyyaml",
@@ -94,5 +94,5 @@ constraint-dependencies = [
   "guardrails-ai!=0.10.1",
   "brotli>=1.2.1",
   "certifi>=2026.10.18",
-  "filelock>=4.2.1",
+  "filelock>=4.4.1",
 ]
